@@ -25,6 +25,9 @@ import * as pdfFonts from "pdfmake/build/vfs_fonts";
 import { NewStepDialogComponent } from './new-step-dialog/new-step-dialog.component';
 import { asBlock, asListItems, escapeHtml, uniqueTitle, wrapCountry } from './roadmap-html';
 import { DiagramImage, roadmapToDocxBlob } from './roadmap-docx';
+import { ProfileWizardDialogComponent, ProfileWizardResult } from './profile-wizard-dialog/profile-wizard-dialog.component';
+import { addMonths, scheduleSteps } from './schedule';
+import { TRANSLATION } from './roadmap-content/step-schedule';
 declare var require: any;
 const htmlToPdfmake = require("html-to-pdfmake");
 (<any>pdfMake).vfs = pdfFonts.pdfMake.vfs;
@@ -91,6 +94,9 @@ export class AppComponent implements OnInit{
   roadmapEnd: Date = new Date(new Date().getFullYear(), 11, 31);
 
   opened: boolean = true;
+  // Pace of the plan template the roadmap was created from (1 = typical national durations).
+  planPace = 1;
+  showDependencies = false;
 
   today = new Date();
   // Dates given to steps picked from the selector; kept within the roadmap timeframe.
@@ -408,7 +414,7 @@ export class AppComponent implements OnInit{
     const dialogRef = this.dialog.open(StepsDatesDialog, {
       width: '80%',
       height: '90%',
-      data: {selectedSteps: this.selectedSteps, roadmapStart: this.roadmapStart, roadmapEnd: this.roadmapEnd},
+      data: {selectedSteps: this.selectedSteps, roadmapStart: this.roadmapStart, roadmapEnd: this.roadmapEnd, pace: this.planPace},
       disableClose: true
     });
 
@@ -422,6 +428,69 @@ export class AppComponent implements OnInit{
         this.changeSteps();
       }
     });
+  }
+
+  openProfileWizard(): void {
+    const dialogRef = this.dialog.open(ProfileWizardDialogComponent, {
+      width: '720px',
+      maxWidth: '95vw',
+      maxHeight: '90vh',
+      data: { country: this.country, hasContent: this.roadmap.length >= this.emptyTemplateLength },
+      disableClose: true
+    });
+    dialogRef.afterClosed().subscribe(result => {
+      if (result) {
+        this.applyProfile(result);
+      }
+    });
+  }
+
+  /** Fills the roadmap from a plan template and schedules its steps. */
+  applyProfile(result: ProfileWizardResult) {
+    const plan = result.plan;
+    const byTitle = (options: sourceData[], title: string) => options.find(option => option.opSelector === title);
+
+    this.country = result.country?.trim() || this.country;
+    this.planPace = plan.pace;
+    this.roadmapStart = result.start;
+    const end = addMonths(result.start, plan.durationMonths);
+    end.setDate(end.getDate() - 1);
+    this.roadmapEnd = end;
+    this.newStepDates = this.defaultStepDates();
+
+    this.selectedBackground = byTitle(this.backgrounds, plan.background);
+    this.updateFromData('Background', this.selectedBackground);
+    this.selectedVisions = plan.visions.map(title => byTitle(this.visions, title)).filter(Boolean);
+    this.changeVision();
+    this.selectedCurrentState = this.currentStates[0];
+    this.updateFromData('Current-eHealth-landscape', this.selectedCurrentState);
+    this.selectedGoals = plan.goals.map(title => byTitle(this.goals, title)).filter(Boolean);
+    this.changeGoals();
+    this.selectedClinicalFocus = [...this.clinicalFocus];
+    this.changeClinicalFocus();
+
+    const titles = result.translation ? [...plan.steps, TRANSLATION] : [...plan.steps];
+    const schedule = scheduleSteps(titles, this.roadmapStart, this.roadmapEnd, plan.pace);
+    const groupOrder = this.stepOptions.map(group => group.group);
+    const selected: any[] = [];
+    schedule.forEach(scheduled => {
+      this.stepOptions.forEach(group => {
+        const option = group.options.find(o => o.opSelector === scheduled.title);
+        if (option) {
+          selected.push({ group: group.group, step: option, dateStart: scheduled.dateStart, dateEnd: scheduled.dateEnd });
+        }
+      });
+    });
+    selected.sort((a, b) => groupOrder.indexOf(a.group) - groupOrder.indexOf(b.group) || a.dateStart - b.dateStart);
+    this.selectedSteps = selected;
+    this.changeSteps();
+
+    this.selectedProject = this.projects[0];
+    this.updateFromData('Implementation-projects', this.selectedProject);
+    this.selectedClosing = byTitle(this.closings, plan.closing);
+    this.updateFromData('Closing-remarks', this.selectedClosing);
+    this.nameChanged();
+    this.snackBar.open(`Roadmap created from "${plan.title}". Review the highlighted instructions and adjust it to your context.`, 'Close', { duration: 8000 });
   }
 
   openTimelineDialog(): void {
@@ -459,7 +528,8 @@ export class AppComponent implements OnInit{
         country: this.country,
         selectedSteps: this.selectedSteps, 
         roadmapStart: this.dateToTimestamp(this.roadmapStart), 
-        roadmapEnd: this.dateToTimestamp(this.roadmapEnd)
+        roadmapEnd: this.dateToTimestamp(this.roadmapEnd),
+        showDependencies: this.showDependencies
       },
     });
 
@@ -623,6 +693,7 @@ export class AppComponent implements OnInit{
       country: this.country,
       roadmapStart: this.roadmapStart,
       roadmapEnd: this.roadmapEnd,
+      planPace: this.planPace,
       selectedBackground: this.selectedBackground,
       selectedVisions: this.selectedVisions,
       selectedCurrentState: this.selectedCurrentState,
@@ -792,48 +863,96 @@ export class AppComponent implements OnInit{
       const reader = new FileReader();
       reader.onloadend = (e) => {
         if (reader.result) {
-          const uploadedVersion = JSON.parse(reader.result?.toString());
-          this.updateAllFieldsFromData(uploadedVersion);
+          try {
+            const uploadedVersion = JSON.parse(reader.result.toString());
+            this.updateAllFieldsFromData(uploadedVersion);
+          } catch (error) {
+            console.error(error);
+            this.snackBar.open('This file could not be read as a roadmap. Please upload a file downloaded from this tool.', 'Close', { duration: 8000 });
+          }
         }
       };
       reader.readAsText(event.target.files[0]);
+      // Allow uploading the same file again.
+      event.target.value = '';
     }
   }
 
+  private validDate(value: any): Date | null {
+    if (value === null || value === undefined || value === '') {
+      return null;
+    }
+    const date = new Date(value);
+    return isNaN(date.getTime()) ? null : date;
+  }
+
+  /**
+   * Loads a saved roadmap. Files from earlier versions are repaired where needed: missing or invalid
+   * dates get defaults, duplicate step titles are numbered, and custom steps are added to the selector.
+   */
   updateAllFieldsFromData(uploadedVersion: any) {
-    this.roadmapStart = new Date(uploadedVersion.roadmapStart),
-    this.roadmapEnd = new Date(uploadedVersion.roadmapEnd),
+    const thisYear = new Date().getFullYear();
+    this.roadmapStart = this.validDate(uploadedVersion.roadmapStart) || new Date(thisYear, 0, 1);
+    this.roadmapEnd = this.validDate(uploadedVersion.roadmapEnd) || new Date(this.roadmapStart.getFullYear(), 11, 31);
+    if (this.roadmapEnd < this.roadmapStart) {
+      this.roadmapEnd = new Date(this.roadmapStart.getFullYear(), 11, 31);
+    }
     this.newStepDates = this.defaultStepDates();
+    this.planPace = uploadedVersion.planPace || 1;
     this.selectedBackground = uploadedVersion.selectedBackground;
     this.updateFromData('Background', this.selectedBackground);
-    this.selectedVisions = uploadedVersion.selectedVisions;
+    this.selectedVisions = uploadedVersion.selectedVisions || [];
     this.changeVision();
     this.selectedCurrentState = uploadedVersion.selectedCurrentState;
     this.updateFromData('Current-eHealth-landscape', this.selectedCurrentState);
-    this.selectedGoals = uploadedVersion.selectedGoals;
+    this.selectedGoals = uploadedVersion.selectedGoals || [];
     this.changeGoals();
-    this.selectedClinicalFocus = uploadedVersion.selectedClinicalFocus;
+    this.selectedClinicalFocus = uploadedVersion.selectedClinicalFocus || [];
     this.changeClinicalFocus();
 
-    uploadedVersion.selectedSteps.forEach( (loopStep: any)  => { // Heal dates (string -> date)
-      loopStep.dateStart = new Date(loopStep.dateStart);
-      loopStep.dateEnd = new Date(loopStep.dateEnd);
+    const loadedSteps: any[] = (uploadedVersion.selectedSteps || []).filter((loopStep: any) => loopStep && loopStep.step);
+    const usedTitles: string[] = [];
+    loadedSteps.forEach((loopStep: any) => {
+      // Heal dates (string -> date); missing or invalid dates get the default dates for new steps.
+      loopStep.dateStart = this.validDate(loopStep.dateStart) || this.newStepDates.dateStart;
+      loopStep.dateEnd = this.validDate(loopStep.dateEnd) || this.newStepDates.dateEnd;
+      if (loopStep.dateEnd < loopStep.dateStart) {
+        loopStep.dateEnd = loopStep.dateStart;
+      }
       if (loopStep.step.milestones) {
-        loopStep.step.milestones.forEach( (loopMilestone:any) => {
-          loopMilestone.date = new Date(loopMilestone.date);
+        loopStep.step.milestones.forEach((loopMilestone: any) => {
+          loopMilestone.date = this.validDate(loopMilestone.date) || loopStep.dateStart;
         });
       }
+      // Earlier versions allowed several custom steps with the same title.
+      loopStep.step.opSelector = uniqueTitle(loopStep.step.opSelector || 'Custom step', usedTitles);
+      usedTitles.push(loopStep.step.opSelector);
+      this.addToStepOptions(loopStep);
     });
 
-    this.selectedSteps = uploadedVersion.selectedSteps;
+    this.selectedSteps = loadedSteps;
     this.changeSteps();
     
     this.selectedProject = uploadedVersion.selectedProject;
     this.updateFromData('Implementation-projects', this.selectedProject);
     this.selectedClosing = uploadedVersion.selectedClosing;
     this.updateFromData('Closing-remarks', this.selectedClosing);
-    this.country = uploadedVersion.country;
+    this.country = uploadedVersion.country || this.country;
     this.nameChanged();
+  }
+
+  /** Makes a loaded custom step available in the steps selector, under its group. */
+  private addToStepOptions(loopStep: any) {
+    const groupName = loopStep.group || 'Other';
+    loopStep.group = groupName;
+    let group = this.stepOptions.find(g => g.group === groupName);
+    if (!group) {
+      group = { group: groupName, options: [] };
+      this.stepOptions.push(group);
+    }
+    if (!group.options.some(option => option.opSelector === loopStep.step.opSelector)) {
+      group.options.push(loopStep.step);
+    }
   }
 
   compareOptions(object1: any, object2: any) {

@@ -1,0 +1,62 @@
+<h1 mat-dialog-title>Start from a profile</h1>
+<div mat-dialog-content>
+  <p class="intro">Answer a few questions and the generator will pre-select sections and steps, and schedule them
+    using typical durations and dependencies. You can change everything afterwards.</p>
+
+  <mat-form-field appearance="fill" class="wide">
+    <mat-label>Country or Organization name</mat-label>
+    <input matInput type="text" [(ngModel)]="country" name="country">
+  </mat-form-field>
+
+  <h3>Who is writing this roadmap?</h3>
+  <mat-radio-group [(ngModel)]="organizationType" (change)="profileChanged()" class="options" name="organizationType">
+    <mat-radio-button *ngFor="let type of organizationTypes" [value]="type.id">
+      <span class="option-title">{{type.title}}</span>
+      <span class="option-description">{{type.description}}</span>
+    </mat-radio-button>
+  </mat-radio-group>
+
+  <h3>How far along is SNOMED CT adoption?</h3>
+  <mat-radio-group [(ngModel)]="maturity" (change)="profileChanged()" class="options" name="maturity">
+    <mat-radio-button *ngFor="let level of maturities" [value]="level.id">
+      <span class="option-title">{{level.title}}</span>
+      <span class="option-description">{{level.description}}</span>
+    </mat-radio-button>
+  </mat-radio-group>
+
+  <h3>Plan</h3>
+  <mat-form-field appearance="fill" class="wide">
+    <mat-label>Plan template</mat-label>
+    <mat-select [(ngModel)]="planId" name="plan">
+      <mat-option *ngFor="let option of plans" [value]="option.id">
+        {{option.title}}<span *ngIf="option.id === recommended.id"> (recommended)</span>
+      </mat-option>
+    </mat-select>
+  </mat-form-field>
+  <div class="plan-summary">
+    <p>{{plan.description}}</p>
+    <p><b>{{stepCount}} steps</b> from {{start | date:'mediumDate'}} to {{end | date:'mediumDate'}}.</p>
+  </div>
+
+  <mat-form-field appearance="fill">
+    <mat-label>Roadmap start date</mat-label>
+    <input matInput [matDatepicker]="startPicker" [(ngModel)]="start" name="start">
+    <mat-datepicker-toggle matSuffix [for]="startPicker"></mat-datepicker-toggle>
+    <mat-datepicker #startPicker></mat-datepicker>
+  </mat-form-field>
+
+  <div *ngIf="plan.translationStep">
+    <mat-checkbox [(ngModel)]="translation" name="translation">
+      SNOMED CT needs to be translated into a local language
+    </mat-checkbox>
+  </div>
+
+  <p *ngIf="data.hasContent" class="warning">
+    <mat-icon inline>warning</mat-icon>
+    Applying a profile replaces the current roadmap selections. Download your roadmap first if you want to keep it.
+  </p>
+</div>
+<div mat-dialog-actions>
+  <button mat-flat-button color="primary" (click)="apply()" [disabled]="!start" cdkFocusInitial>Create roadmap</button>
+  <button mat-flat-button color="primary" [mat-dialog-close]="">Cancel</button>
+</div>

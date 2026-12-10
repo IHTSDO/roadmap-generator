@@ -174,3 +174,6 @@ h2 {
     background-color: black;
     color: white; /* add this line to change the text color to white */
   }
+.dependencies-toggle {
+    margin-right: 8px;
+}
