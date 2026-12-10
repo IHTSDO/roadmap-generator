@@ -135,7 +135,7 @@
           <mat-optgroup *ngFor="let group of stepOptions" [label]="group.group">
             <button mat-flat-button (click)="addAllGroup(group.group)">Add all</button>
             <button mat-flat-button (click)="addCustom(group.group)">Add custom step</button>
-            <mat-option *ngFor="let step of group.options" [value]="{ group: group.group, step: step, dateStart: today, dateEnd: today }" (onSelectionChange)="changeSteps($event)">
+            <mat-option *ngFor="let step of group.options" [value]="{ group: group.group, step: step, dateStart: newStepDates.dateStart, dateEnd: newStepDates.dateEnd }" (onSelectionChange)="changeSteps($event)">
               {{step.opSelector}}
             </mat-option>
           </mat-optgroup>
@@ -204,8 +204,8 @@
         Export
       </button>
       <mat-menu #exportMenu="matMenu">
-        <button mat-menu-item (click)="downloadWord()">Export to Word</button>
-        <button mat-menu-item (click)="savePdf()">Export to PDF</button>
+        <button mat-menu-item (click)="downloadWord()" [disabled]="exporting">Export to Word</button>
+        <button mat-menu-item (click)="savePdf()" [disabled]="exporting">Export to PDF</button>
       </mat-menu>
       <button mat-raised-button color="primary" [matMenuTriggerFor]="viewMenu" class="action-button" *ngIf="selectedSteps.length > 0">
         <mat-icon>bar_chart</mat-icon>

@@ -18,12 +18,13 @@ import { TimelineDialog } from './timeline-dialog/timeline-dialog';
 import { HttpClient } from '@angular/common/http';
 import { jsPDF } from 'jspdf'
 import html2canvas from 'html2canvas';
-import { asBlob } from 'html-docx-js-typescript'
 import { saveAs } from 'file-saver'
 
 import * as pdfMake from "pdfmake/build/pdfmake";  
 import * as pdfFonts from "pdfmake/build/vfs_fonts";  
 import { NewStepDialogComponent } from './new-step-dialog/new-step-dialog.component';
+import { asBlock, asListItems, escapeHtml, uniqueTitle, wrapCountry } from './roadmap-html';
+import { DiagramImage, roadmapToDocxBlob } from './roadmap-docx';
 declare var require: any;
 const htmlToPdfmake = require("html-to-pdfmake");
 (<any>pdfMake).vfs = pdfFonts.pdfMake.vfs;
@@ -92,6 +93,8 @@ export class AppComponent implements OnInit{
   opened: boolean = true;
 
   today = new Date();
+  // Dates given to steps picked from the selector; kept within the roadmap timeframe.
+  newStepDates = this.defaultStepDates();
 
   constructor(readonly snackBar: MatSnackBar, 
               public dialog: MatDialog,
@@ -130,9 +133,9 @@ export class AppComponent implements OnInit{
       if (this.selectedVisions.length > 0) {
         let visionsText = `<p>${this.visionIntro}</p><ul>`;
         this.selectedVisions.forEach((vision: any) => {
-          visionsText = visionsText + `${vision.text}`;
+          visionsText = visionsText + asListItems(vision.text);
         })
-        this.replaceSection('Vision', `<h2>Vision</h2>${visionsText}<ul>`);
+        this.replaceSection('Vision', `<h2>Vision</h2>${visionsText}</ul>`);
         this.nameChanged()
       } else {
         this.replaceSection('Vision', '');
@@ -142,7 +145,7 @@ export class AppComponent implements OnInit{
 
   addCustomVision() {
     this.visions.push({
-      opSelector: "New vision",
+      opSelector: uniqueTitle("New vision", this.visions.map(v => v.opSelector)),
       text: `<li><mark>[INSTRUCTIONS - replace with vision details]</mark></li>`
     });
     // set selected vision to the last one
@@ -155,7 +158,7 @@ export class AppComponent implements OnInit{
       if (this.selectedGoals.length > 0) {
         let goalsText = `<p>${this.goalsIntro}</p><ul>`;
         this.selectedGoals.forEach((goal: any) => {
-          goalsText = goalsText + `<li><b>${goal.opSelector}</b> ${goal.text}</li>`;
+          goalsText = goalsText + `<li><p><b>${escapeHtml(goal.opSelector)}</b></p><div>${asBlock(goal.text)}</div></li>`;
         })
         this.replaceSection('Goals', `<h2>Goals</h2>${goalsText}</ul>`);
         this.nameChanged()
@@ -167,7 +170,7 @@ export class AppComponent implements OnInit{
 
   addCustomGoal() {
     this.goals.push({
-      opSelector: "New goal",
+      opSelector: uniqueTitle("New goal", this.goals.map(g => g.opSelector)),
       text: `<p><mark>[INSTRUCTIONS - replace with goal details]</mark></p>`
     });
     // set selected vision to the last one
@@ -180,19 +183,19 @@ export class AppComponent implements OnInit{
       if (this.selectedClinicalFocus.length > 0) {
         let focusText = `<p>${this.clinicalFocusIntro}</p><ul>`;
         this.selectedClinicalFocus.forEach((focus: any) => {
-          focusText = focusText + `<li><b>${focus.opSelector}</b> ${focus.text}</li>`;
+          focusText = focusText + `<li><p><b>${escapeHtml(focus.opSelector)}</b></p><div>${asBlock(focus.text)}</div></li>`;
         })
-        this.replaceSection('Clinical-Focus', `<h2>Clinical focus</h2>${focusText}</ul>`);
+        this.replaceSection('Clinical-focus', `<h2>Clinical focus</h2>${focusText}</ul>`);
         this.nameChanged()
       } else {
-        this.replaceSection('Clinical-Focus', '');
+        this.replaceSection('Clinical-focus', '');
       }
     }, 100);
   }
 
   addCustomClinicalFocus() {
     this.clinicalFocus.push({
-      opSelector: "New clinical focus",
+      opSelector: uniqueTitle("New clinical focus", this.clinicalFocus.map(f => f.opSelector)),
       text: `<p><mark>
         [INSTRUCTIONS - replace with clinical focus details]
         </mark></p>`
@@ -214,14 +217,14 @@ export class AppComponent implements OnInit{
             let groupsu =  [...new Set(groups)];
             let stepsText = `<p>${this.stepsIntro}</p><ul>`;
             groupsu.forEach( (group:any) => {
-              stepsText = stepsText + `<li><h3>${group}</h3><ul>`;
+              stepsText = stepsText + `<li><h3>${escapeHtml(group)}</h3><ul>`;
               this.selectedSteps.forEach((step: any) => {
                 if (step.group == group) {
-                  stepsText = stepsText + `<li><b>${step.step.opSelector}</b>`;
+                  stepsText = stepsText + `<li><p><b>${escapeHtml(step.step.opSelector)}</b>`;
                   if (step.dateStart && step.dateEnd) {
-                    stepsText = stepsText + ` (${step.dateStart.toISOString().split('T')[0]} to ${step.dateEnd.toISOString().split('T')[0]})`;
+                    stepsText = stepsText + ` (${this.formatDate(step.dateStart)} to ${this.formatDate(step.dateEnd)})`;
                   }
-                  stepsText = stepsText + `<p>${step.step.text}</p>`;
+                  stepsText = stepsText + `</p><div>${asBlock(step.step.text)}</div>`;
                   if (step.step.milestones && step.step.milestones.length > 0) {
                     const sortedMilestones = step.step.milestones.sort(function(a:any,b:any){
                       var key1 = a.date;
@@ -236,7 +239,7 @@ export class AppComponent implements OnInit{
                     });
                     stepsText = stepsText + `<ul>`;
                     sortedMilestones.forEach( (milestone: any) => {
-                      stepsText = stepsText + `<li>${milestone.date.toISOString().split('T')[0]} - ${milestone.name}: ${milestone.text}</li>`;
+                      stepsText = stepsText + `<li><p>${this.formatDate(milestone.date)} - <b>${escapeHtml(milestone.name)}</b></p><div>${asBlock(milestone.text)}</div></li>`;
                     });
                     stepsText = stepsText + `</ul>`;
                   }
@@ -263,7 +266,7 @@ export class AppComponent implements OnInit{
         group.options.forEach(option => {
           const matches = this.selectedSteps.filter(step => step.step.opSelector == option.opSelector);
           if (matches.length == 0) {
-            stepsToAdd.push({group: group.group, step: option, dateStart: this.today, dateEnd: this.today});
+            stepsToAdd.push({group: group.group, step: option, ...this.defaultStepDates()});
           }
         });
       }
@@ -278,7 +281,7 @@ export class AppComponent implements OnInit{
       width: '100%',
       height: '90%',
       data: {
-        opSelector: "Custom step for " + groupToAdd,
+        opSelector: uniqueTitle("Custom step for " + groupToAdd, this.allStepTitles()),
         text: '<p><mark>[INSTRUCTIONS - Please customize this sample step description, or replace it with your own]</mark></p>'
       },
       disableClose: true
@@ -286,6 +289,8 @@ export class AppComponent implements OnInit{
 
     dialogRef.afterClosed().subscribe(result => {
       if (result) {
+        const otherTitles = this.allStepTitles();
+        result.opSelector = uniqueTitle((result.opSelector || '').trim() || 'Custom step', otherTitles);
         this.stepOptions.forEach(group => {
           if (group.group ==groupToAdd) {
             group.options.push(result);
@@ -294,14 +299,39 @@ export class AppComponent implements OnInit{
         this.selectedSteps.push({
           group: groupToAdd,
           step: result,
-          dateStart: this.today,
-          dateEnd: this.today
+          ...this.defaultStepDates()
         });
         this.changeSteps();
       }
     });
   }
 
+
+  allStepTitles(): string[] {
+    return this.stepOptions.flatMap(group => group.options.map(option => option.opSelector));
+  }
+
+  /** Default dates for a newly added step: today if it falls within the roadmap, otherwise the roadmap start. */
+  defaultStepDates(): { dateStart: Date, dateEnd: Date } {
+    const start = new Date(this.roadmapStart);
+    const end = new Date(this.roadmapEnd);
+    let dateStart = new Date(this.today.getFullYear(), this.today.getMonth(), this.today.getDate());
+    if (dateStart < start || dateStart > end) {
+      dateStart = start;
+    }
+    let dateEnd = new Date(dateStart);
+    dateEnd.setMonth(dateEnd.getMonth() + 1);
+    if (dateEnd > end) {
+      dateEnd = end;
+    }
+    return { dateStart, dateEnd };
+  }
+
+  formatDate(date: any): string {
+    const d = new Date(date);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
 
   change(section: string, event: any) {
     if(event.isUserInput) {
@@ -313,27 +343,24 @@ export class AppComponent implements OnInit{
     if (!content || !content.text || content.text == 'Not applicable') {
       this.replaceSection(section, '');
     } else {
-      // remove paragraph <p>? console.log(content.text)
       var re = new RegExp('-', 'g');
-      this.replaceSection(section, `<h2>${section.replace(re,' ')}</h2><p>${content.text}</p>`);
+      this.replaceSection(section, `<h2>${section.replace(re,' ')}</h2>${asBlock(content.text)}`);
       this.nameChanged()
     }
   }
 
   nameChanged() {
-    this.replaceSection('country', this.country);
+    this.replaceSection('country', escapeHtml(this.country));
   }
 
   replaceSection(section: string, newValue: string) {
     const parser = new DOMParser();
-    let parsedRoadmap = parser.parseFromString(this.roadmap, "text/html");
+    let parsedRoadmap = parser.parseFromString(`<!DOCTYPE html><html><body>${this.roadmap}</body></html>`, "text/html");
     let sectionNodes = parsedRoadmap.querySelectorAll(`.${section}`);
     sectionNodes.forEach(function(sectionNode) {
-      sectionNode?.replaceChildren(newValue)
+      sectionNode.innerHTML = newValue;
     });
     let body = parsedRoadmap.querySelector(`body`)?.innerHTML;
-    body = body?.split('&lt;').join('<');
-    body = body?.split('&gt;').join('>');
     if (body) {
       this.roadmap = body;
     }
@@ -391,6 +418,7 @@ export class AppComponent implements OnInit{
         this.selectedSteps = result.selectedSteps;
         this.roadmapStart = result.roadmapStart;
         this.roadmapEnd = result.roadmapEnd;
+        this.newStepDates = this.defaultStepDates();
         this.changeSteps();
       }
     });
@@ -452,7 +480,7 @@ export class AppComponent implements OnInit{
 
     dialogRef.afterClosed().subscribe(result => {
       if (result) {
-        this.selectedBackground.text = result.text.replace(/COUNTRY/g,"<span class='country'>COUNTRY</span>");
+        this.selectedBackground.text = wrapCountry(result.text);
         this.updateFromData('Background', this.selectedBackground);
         this.nameChanged();
       }
@@ -472,7 +500,7 @@ export class AppComponent implements OnInit{
 
     dialogRef.afterClosed().subscribe(result => {
       if (result) {
-        this.selectedCurrentState.text = result.text.replace(/COUNTRY/g,"<span class='country'>COUNTRY</span>");
+        this.selectedCurrentState.text = wrapCountry(result.text);
         this.updateFromData('Current-eHealth-landscape', this.selectedCurrentState);
         this.nameChanged();
       }
@@ -492,7 +520,7 @@ export class AppComponent implements OnInit{
 
     dialogRef.afterClosed().subscribe(result => {
       if (result) {
-        this.selectedProject.text = result.text.replace(/COUNTRY/g,"<span class='country'>COUNTRY</span>");
+        this.selectedProject.text = wrapCountry(result.text);
         this.updateFromData('Implementation-projects', this.selectedProject);
         this.nameChanged();
       }
@@ -512,7 +540,7 @@ export class AppComponent implements OnInit{
 
     dialogRef.afterClosed().subscribe(result => {
       if (result) {
-        this.selectedClosing.text = result.text.replace(/COUNTRY/g,"<span class='country'>COUNTRY</span>");
+        this.selectedClosing.text = wrapCountry(result.text);
         this.updateFromData('Closing-remarks', this.selectedClosing);
         this.nameChanged();
       }
@@ -532,14 +560,10 @@ export class AppComponent implements OnInit{
     dialogRef.afterClosed().subscribe(result => {
       if (result) {
         result.selectedOptions.forEach( (loopVision:any) => {
-          loopVision.text = loopVision.text.replace(/COUNTRY/g,"<span class='country'>COUNTRY</span>");
-          // remove <ul> and </ul> tags from loopVision.text
-          loopVision.text = loopVision.text.replace(/<ul>/g,"");
-          loopVision.text = loopVision.text.replace(/<\/ul>/g,"");
+          loopVision.text = wrapCountry(loopVision.text);
         })
 
         this.selectedVisions = result.selectedOptions;
-        console.log(this.selectedVisions)
         this.changeVision();
         this.nameChanged();
       }
@@ -559,9 +583,7 @@ export class AppComponent implements OnInit{
     dialogRef.afterClosed().subscribe(result => {
       if (result) {
         result.selectedOptions.forEach( (loopItem:any) => {
-          loopItem.text = loopItem.text.replace(/COUNTRY/g,"<span class='country'>COUNTRY</span>");
-          loopItem.text = loopItem.text.replace(/<ul>/g,"");
-          loopItem.text = loopItem.text.replace(/<\/ul>/g,"");
+          loopItem.text = wrapCountry(loopItem.text);
         })
         this.selectedGoals = result.selectedOptions;
         this.changeGoals();
@@ -583,9 +605,7 @@ export class AppComponent implements OnInit{
     dialogRef.afterClosed().subscribe(result => {
       if (result) {
         result.selectedOptions.forEach( (loopItem:any) => {
-          loopItem.text = loopItem.text.replace(/COUNTRY/g,"<span class='country'>COUNTRY</span>");
-          loopItem.text = loopItem.text.replace(/<ul>/g,"");
-          loopItem.text = loopItem.text.replace(/<\/ul>/g,"");
+          loopItem.text = wrapCountry(loopItem.text);
         })
         this.selectedClinicalFocus = result.selectedOptions;
         this.changeClinicalFocus();
@@ -626,16 +646,65 @@ export class AppComponent implements OnInit{
     document.body.removeChild(element);
   }
 
+  exporting = false;
+
+  /** Renders the Gantt chart and the timeline shown below the roadmap as images for the exports. */
+  async captureDiagrams(): Promise<DiagramImage[]> {
+    const targets = [
+      { title: 'Gantt chart', selector: '#gantt app-gantt-chart' },
+      { title: 'Timeline', selector: '#timeline app-timeline-chart' },
+    ];
+    const images: DiagramImage[] = [];
+    for (const target of targets) {
+      const element = document.querySelector(target.selector) as HTMLElement | null;
+      if (!element) {
+        continue;
+      }
+      const canvas = await html2canvas(element, { backgroundColor: '#ffffff', scale: 2, logging: false });
+      images.push({ title: target.title, dataUrl: canvas.toDataURL('image/png'), width: canvas.width / 2, height: canvas.height / 2 });
+    }
+    return images;
+  }
+
+  private async runExport(task: () => Promise<void>) {
+    if (this.exporting) {
+      return;
+    }
+    this.exporting = true;
+    const notice = this.snackBar.open('Preparing export…');
+    try {
+      await task();
+    } catch (error) {
+      console.error(error);
+      this.snackBar.open('The export failed. Please try again.', 'Close', { duration: 5000 });
+      return;
+    } finally {
+      this.exporting = false;
+    }
+    notice.dismiss();
+  }
+
   downloadWord() {
-    asBlob(this.roadmap).then((data: any) => {
-      saveAs(data, 'roadmap.docx') // save as docx file
-    }) // asBlob() return Promise<Blob|Buffer>
+    this.runExport(async () => {
+      const diagrams = await this.captureDiagrams();
+      const blob = await roadmapToDocxBlob(this.roadmap, diagrams);
+      saveAs(blob, 'roadmap.docx');
+    });
   }
 
   savePdf() {
-    var html = htmlToPdfmake(`<html><body>${this.roadmap}</body></html>`);
-    const documentDefinition = { content: html };
-    pdfMake.createPdf(documentDefinition).download('roadmap.pdf'); 
+    this.runExport(async () => {
+      const diagrams = await this.captureDiagrams();
+      const content: any[] = htmlToPdfmake(`<html><body>${this.roadmap}</body></html>`);
+      diagrams.forEach(diagram => {
+        const landscape = diagram.width > diagram.height;
+        content.push(
+          { text: diagram.title, fontSize: 22, bold: true, marginBottom: 10, pageBreak: 'before', pageOrientation: landscape ? 'landscape' : 'portrait' },
+          { image: diagram.dataUrl, fit: landscape ? [760, 470] : [515, 720], alignment: 'center' }
+        );
+      });
+      await new Promise<void>(resolve => pdfMake.createPdf({ content, pageSize: 'A4' } as any).download('roadmap.pdf', () => resolve()));
+    });
   }
 
   saveGanttPdf() {
@@ -734,6 +803,7 @@ export class AppComponent implements OnInit{
   updateAllFieldsFromData(uploadedVersion: any) {
     this.roadmapStart = new Date(uploadedVersion.roadmapStart),
     this.roadmapEnd = new Date(uploadedVersion.roadmapEnd),
+    this.newStepDates = this.defaultStepDates();
     this.selectedBackground = uploadedVersion.selectedBackground;
     this.updateFromData('Background', this.selectedBackground);
     this.selectedVisions = uploadedVersion.selectedVisions;

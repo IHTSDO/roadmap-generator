@@ -103,9 +103,12 @@ import { SortPipe } from './sort-pipe/sort.pipe'
       provide: GANTT_GLOBAL_CONFIG,
       useValue: {
         dateFormat: {
-             yearQuarter: `QQQ 'of' yyyy`,
-             month: 'LLLL',
-             yearMonth: `LLLL yyyy'(week' w ')'`
+             week: `'W'w`,
+             month: 'LLL',
+             quarter: 'QQQ',
+             year: 'yyyy',
+             yearMonth: `LLL yyyy`,
+             yearQuarter: `QQQ yyyy`
         }
       }
     },
