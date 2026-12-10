@@ -75,8 +75,12 @@ export class GanttChartComponent implements OnInit, OnChanges, OnDestroy {
         groupNames.push(group);
       }
       const color = this.colorFor(group, groupNames.indexOf(group));
+      let id = `${group}::${step.step.opSelector}`;
+      while (items.some(item => item.id === id)) {
+        id = `${id}+`;
+      }
       const loopItem: GanttItem = {
-        id: `${group}::${step.step.opSelector}`,
+        id,
         title: step.step.opSelector,
         group_id: group,
         start: this.dateToTimestamp(step.dateStart),

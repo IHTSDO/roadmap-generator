@@ -863,49 +863,96 @@ export class AppComponent implements OnInit{
       const reader = new FileReader();
       reader.onloadend = (e) => {
         if (reader.result) {
-          const uploadedVersion = JSON.parse(reader.result?.toString());
-          this.updateAllFieldsFromData(uploadedVersion);
+          try {
+            const uploadedVersion = JSON.parse(reader.result.toString());
+            this.updateAllFieldsFromData(uploadedVersion);
+          } catch (error) {
+            console.error(error);
+            this.snackBar.open('This file could not be read as a roadmap. Please upload a file downloaded from this tool.', 'Close', { duration: 8000 });
+          }
         }
       };
       reader.readAsText(event.target.files[0]);
+      // Allow uploading the same file again.
+      event.target.value = '';
     }
   }
 
+  private validDate(value: any): Date | null {
+    if (value === null || value === undefined || value === '') {
+      return null;
+    }
+    const date = new Date(value);
+    return isNaN(date.getTime()) ? null : date;
+  }
+
+  /**
+   * Loads a saved roadmap. Files from earlier versions are repaired where needed: missing or invalid
+   * dates get defaults, duplicate step titles are numbered, and custom steps are added to the selector.
+   */
   updateAllFieldsFromData(uploadedVersion: any) {
-    this.roadmapStart = new Date(uploadedVersion.roadmapStart),
-    this.roadmapEnd = new Date(uploadedVersion.roadmapEnd),
+    const thisYear = new Date().getFullYear();
+    this.roadmapStart = this.validDate(uploadedVersion.roadmapStart) || new Date(thisYear, 0, 1);
+    this.roadmapEnd = this.validDate(uploadedVersion.roadmapEnd) || new Date(this.roadmapStart.getFullYear(), 11, 31);
+    if (this.roadmapEnd < this.roadmapStart) {
+      this.roadmapEnd = new Date(this.roadmapStart.getFullYear(), 11, 31);
+    }
     this.newStepDates = this.defaultStepDates();
     this.planPace = uploadedVersion.planPace || 1;
     this.selectedBackground = uploadedVersion.selectedBackground;
     this.updateFromData('Background', this.selectedBackground);
-    this.selectedVisions = uploadedVersion.selectedVisions;
+    this.selectedVisions = uploadedVersion.selectedVisions || [];
     this.changeVision();
     this.selectedCurrentState = uploadedVersion.selectedCurrentState;
     this.updateFromData('Current-eHealth-landscape', this.selectedCurrentState);
-    this.selectedGoals = uploadedVersion.selectedGoals;
+    this.selectedGoals = uploadedVersion.selectedGoals || [];
     this.changeGoals();
-    this.selectedClinicalFocus = uploadedVersion.selectedClinicalFocus;
+    this.selectedClinicalFocus = uploadedVersion.selectedClinicalFocus || [];
     this.changeClinicalFocus();
 
-    uploadedVersion.selectedSteps.forEach( (loopStep: any)  => { // Heal dates (string -> date)
-      loopStep.dateStart = new Date(loopStep.dateStart);
-      loopStep.dateEnd = new Date(loopStep.dateEnd);
+    const loadedSteps: any[] = (uploadedVersion.selectedSteps || []).filter((loopStep: any) => loopStep && loopStep.step);
+    const usedTitles: string[] = [];
+    loadedSteps.forEach((loopStep: any) => {
+      // Heal dates (string -> date); missing or invalid dates get the default dates for new steps.
+      loopStep.dateStart = this.validDate(loopStep.dateStart) || this.newStepDates.dateStart;
+      loopStep.dateEnd = this.validDate(loopStep.dateEnd) || this.newStepDates.dateEnd;
+      if (loopStep.dateEnd < loopStep.dateStart) {
+        loopStep.dateEnd = loopStep.dateStart;
+      }
       if (loopStep.step.milestones) {
-        loopStep.step.milestones.forEach( (loopMilestone:any) => {
-          loopMilestone.date = new Date(loopMilestone.date);
+        loopStep.step.milestones.forEach((loopMilestone: any) => {
+          loopMilestone.date = this.validDate(loopMilestone.date) || loopStep.dateStart;
         });
       }
+      // Earlier versions allowed several custom steps with the same title.
+      loopStep.step.opSelector = uniqueTitle(loopStep.step.opSelector || 'Custom step', usedTitles);
+      usedTitles.push(loopStep.step.opSelector);
+      this.addToStepOptions(loopStep);
     });
 
-    this.selectedSteps = uploadedVersion.selectedSteps;
+    this.selectedSteps = loadedSteps;
     this.changeSteps();
     
     this.selectedProject = uploadedVersion.selectedProject;
     this.updateFromData('Implementation-projects', this.selectedProject);
     this.selectedClosing = uploadedVersion.selectedClosing;
     this.updateFromData('Closing-remarks', this.selectedClosing);
-    this.country = uploadedVersion.country;
+    this.country = uploadedVersion.country || this.country;
     this.nameChanged();
+  }
+
+  /** Makes a loaded custom step available in the steps selector, under its group. */
+  private addToStepOptions(loopStep: any) {
+    const groupName = loopStep.group || 'Other';
+    loopStep.group = groupName;
+    let group = this.stepOptions.find(g => g.group === groupName);
+    if (!group) {
+      group = { group: groupName, options: [] };
+      this.stepOptions.push(group);
+    }
+    if (!group.options.some(option => option.opSelector === loopStep.step.opSelector)) {
+      group.options.push(loopStep.step);
+    }
   }
 
   compareOptions(object1: any, object2: any) {
