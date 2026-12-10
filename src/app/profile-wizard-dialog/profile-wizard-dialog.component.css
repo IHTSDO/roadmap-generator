@@ -1,0 +1,44 @@
+.wide {
+    width: 100%;
+}
+
+.intro {
+    color: rgba(0, 0, 0, 0.7);
+}
+
+h3 {
+    margin: 16px 0 8px;
+}
+
+.options {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.option-title {
+    font-weight: 500;
+}
+
+.option-description {
+    display: block;
+    color: rgba(0, 0, 0, 0.6);
+    font-size: 13px;
+    white-space: normal;
+}
+
+::ng-deep .options .mat-radio-label {
+    white-space: normal;
+    align-items: flex-start;
+}
+
+.plan-summary {
+    background: #f4f7fb;
+    border-left: 4px solid #1a73b8;
+    padding: 4px 12px;
+    margin-bottom: 16px;
+}
+
+.warning {
+    color: #8a5300;
+}

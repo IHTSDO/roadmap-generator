@@ -11,8 +11,13 @@
     <mat-datepicker-toggle matSuffix [for]="picker"></mat-datepicker-toggle>
     <mat-date-range-picker #picker></mat-date-range-picker>
   </mat-form-field>
+  <button mat-stroked-button color="primary" (click)="autoSchedule()" [disabled]="!data.roadmapStart || !data.roadmapEnd"
+    matTooltip="Sets every step's dates from typical durations, starting each step after the steps it depends on.">
+    <mat-icon>auto_fix_high</mat-icon> Auto-schedule steps
+  </button>
   <div *ngFor="let step of data.selectedSteps">
     <h3>{{step.step.opSelector}}</h3>
+    <p class="depends-on" *ngIf="dependenciesOf(step).length">Starts after: {{dependenciesOf(step).join(', ')}}</p>
     <mat-form-field appearance="fill" class="stepsFormControl">
       <mat-label>Enter the start and end dates</mat-label>
       <mat-date-range-input [rangePicker]="picker">

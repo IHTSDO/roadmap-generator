@@ -1,4 +1,5 @@
 import { Component, OnInit, OnChanges, OnDestroy, Input, ElementRef, NgZone } from '@angular/core';
+import { activeDependencies } from '../schedule';
 import { GanttDate, GanttGroup, GanttItem, GanttPrintService, GanttViewOptions, GanttViewType } from '@worktile/gantt';
 
 const ROW_HEIGHT = 44;
@@ -26,6 +27,7 @@ export class GanttChartComponent implements OnInit, OnChanges, OnDestroy {
   @Input() selectedSteps: any;
   @Input() roadmapStart: any;
   @Input() roadmapEnd: any;
+  @Input() showDependencies = false;
 
   ganttData: GanttItem[] = [];
   ganttGroups: GanttGroup[] = [];
@@ -81,6 +83,7 @@ export class GanttChartComponent implements OnInit, OnChanges, OnDestroy {
         end: this.dateToTimestamp(step.dateEnd),
         color,
         expandable: false,
+        links: [],
         children: []
       };
       (step.step.milestones || []).forEach((loopMilestone: any, index: number) => {
@@ -97,6 +100,14 @@ export class GanttChartComponent implements OnInit, OnChanges, OnDestroy {
         loopItem.expanded = true;
       }
       items.push(loopItem);
+    });
+    // Draw a link from each step to the steps that depend on it.
+    const titles = this.showDependencies ? items.map(item => item.title) : [];
+    items.forEach(item => {
+      activeDependencies(item.title, titles).forEach(dependency => {
+        const predecessor = items.find(other => other.title === dependency);
+        predecessor?.links?.push(item.id);
+      });
     });
     this.ganttGroups = groupNames.map(name => ({ id: name, title: name, expanded: true }));
     this.ganttData = items;
@@ -131,7 +142,7 @@ export class GanttChartComponent implements OnInit, OnChanges, OnDestroy {
       viewType = GanttViewType.week;
       const weeks = Math.ceil((end.getTime() - start.getTime()) / (7 * 24 * 3600 * 1000)) + 2;
       cellWidth = Math.max(Math.floor(available / weeks), 40);
-    } else if (months <= 36) {
+    } else if (months <= 24) {
       viewType = GanttViewType.month;
       cellWidth = Math.max(Math.floor(available / months), 40);
     } else {

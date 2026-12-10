@@ -24,6 +24,8 @@ import {MatSidenavModule} from '@angular/material/sidenav';
 import {MatDividerModule} from '@angular/material/divider';
 import {FlexLayoutModule} from '@angular/flex-layout';
 import {MatTooltipModule} from '@angular/material/tooltip';
+import {MatRadioModule} from '@angular/material/radio';
+import {MatCheckboxModule} from '@angular/material/checkbox';
 
 import { DateAdapter, MAT_DATE_FORMATS, MAT_DATE_LOCALE } from '@angular/material/core';
 import { MomentDateAdapter } from '@angular/material-moment-adapter';
@@ -39,6 +41,7 @@ import { StepsDatesDialog } from './steps-dates-dialog/steps-dates-dialog';
 import { GanttDialog } from './gantt-dialog/gantt-dialog';
 import { TimelineDialog } from './timeline-dialog/timeline-dialog';
 import { SafePipe } from './safe.pipe';
+import { ProfileWizardDialogComponent } from './profile-wizard-dialog/profile-wizard-dialog.component';
 import { TimelineChartComponent } from './timeline-chart/timeline-chart.component';
 import { NewStepDialogComponent } from './new-step-dialog/new-step-dialog.component';
 import { SortPipe } from './sort-pipe/sort.pipe'
@@ -68,6 +71,7 @@ import { SortPipe } from './sort-pipe/sort.pipe'
     SafePipe,
     TimelineChartComponent,
     NewStepDialogComponent,
+    ProfileWizardDialogComponent,
     SortPipe
   ],
   imports: [
@@ -97,6 +101,8 @@ import { SortPipe } from './sort-pipe/sort.pipe'
     MatDividerModule,
     FlexLayoutModule,
     MatTooltipModule,
+    MatRadioModule,
+    MatCheckboxModule,
   ],
   providers: [
     {

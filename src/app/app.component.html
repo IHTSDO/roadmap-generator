@@ -5,6 +5,10 @@
   <img src="assets/img/small_logo.png" height="60px">
   <span id="title">SNOMED CT Implementation Roadmap Generator</span>
   <span class="example-spacer"></span>
+  <button mat-raised-button color="primary" (click)="openProfileWizard()">
+    <mat-icon>auto_awesome</mat-icon>&nbsp;
+    START FROM A PROFILE
+  </button>
   <button mat-raised-button color="primary" [matMenuTriggerFor]="examplesMenu">
     <mat-icon>highlight</mat-icon>&nbsp;
     EXAMPLES
@@ -195,6 +199,7 @@
         File
       </button>
       <mat-menu #fileMenu="matMenu">
+        <button mat-menu-item (click)="openProfileWizard()">Start from a profile</button>
         <button mat-menu-item (click)="export()" [disabled]="roadmap.length < emptyTemplateLength">Download Roadmap</button>
         <button mat-menu-item (click)="fileInput.click()">Upload Roadmap</button>
         <button mat-menu-item (click)="clear()" [disabled]="roadmap.length < emptyTemplateLength">Clear Roadmap</button>
@@ -229,7 +234,9 @@
         <p class="welcome-title">Welcome to the SNOMED CT Implementation Roadmap Generator</p>
         <div class="head-ps">
           <p class="welcome-text">This tool is designed to promote and support the creation of implementation roadmaps for the adoption of SNOMED CT in countries, regions or organizations.</p>
-          <p class="welcome-text">You can start creating a new roadmap by selecting the components from the 
+          <p class="welcome-text">You can
+            <a href="javascript:void(0);" (click)="openProfileWizard()" class="welcome-link">start from a profile</a>
+            and get a scheduled roadmap tailored to your organization, select the components yourself from the
             <a href="javascript:void(0);" (click)="sidenav.open()" class="welcome-link">design form</a>, you can 
             <a href="javascript:void(0);" (click)="fileInput.click()" class="welcome-link">upload a roadmap</a> saved on your computer, 
             or you can <a href="javascript:void(0);" (click)="loadJsonExample('example1.json')" class="welcome-link">load an example</a>.
@@ -245,9 +252,10 @@
         <h1>Roadmap planning diagrams</h1>
         <div id="gantt">
           <h2>Gantt chart</h2>
-          <app-gantt-chart [roadmapStart]="roadmapStart" [roadmapEnd]="roadmapEnd" [selectedSteps]="selectedSteps"></app-gantt-chart>
+          <app-gantt-chart [roadmapStart]="roadmapStart" [roadmapEnd]="roadmapEnd" [selectedSteps]="selectedSteps" [showDependencies]="showDependencies"></app-gantt-chart>
         </div>
         <div fxLayout="row" fxLayoutAlign="end center" class="chart-buttons">
+          <mat-checkbox [(ngModel)]="showDependencies" class="dependencies-toggle">Show dependencies</mat-checkbox>
           <button mat-raised-button color="primary" (click)="openGanttDialog()">
             Open Gantt
           </button>
